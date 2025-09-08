@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Arcade – 5 spill (modusfikset)</title>
+<style>
+:root{--bg:#0f1225;--panel:#141935;--card:#1b1f3a;--acc:#66e3ff;--ok:#72ff9c;--warn:#ffd166;--bad:#ff6b6b;--muted:#9aa3b2}
+*{box-sizing:border-box} html,body{height:100%}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;background:radial-gradient(60% 60% at 50% 20%,#1a2040 0%,#0b0e1e 60%,#070914 100%),var(--bg);color:#fff;display:flex;align-items:center;justify-content:center;padding:16px}
+.wrap{width:min(1100px,100%)}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+h1{margin:0 0 8px;font-size:clamp(22px,4vw,34px)} .top{margin:0 0 16px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.tile{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;cursor:pointer;transition:.15s transform ease,.15s background ease}
+.tile:hover{transform:translateY(-2px);background:rgba(255,255,255,.09)} .tile h3{margin:0 0 6px}.tile p{margin:0;color:var(--muted);font-size:14px}
+.board{position:relative;border-radius:16px;overflow:hidden;height:460px;background:#0e1431;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center}
+.controls{display:flex;gap:10px;flex-wrap:wrap}
+button{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;padding:10px 14px;border-radius:12px;font-size:15px;cursor:pointer;transition:.15s transform ease,.15s background ease}
+button:hover{transform:translateY(-1px);background:rgba(255,255,255,.12)} .primary{background:linear-gradient(180deg,#38a6ff,#2a7bff);border-color:rgba(0,0,0,.2)}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(110px,1fr));gap:10px}
+.stat{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px}
+.label{color:var(--muted);font-size:12px}.value{font-size:22px;font-weight:800}
+.hidden{display:none} .hint{color:var(--muted);font-size:13px}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.panel{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:14px 16px;text-align:center;min-width:240px}
+.rowc{display:flex;gap:10px;justify-content:center;margin-top:10px}
+.count{font-size:56px;font-weight:900;letter-spacing:.5px;animation:pulse .9s ease-in-out}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.15)}100%{transform:scale(1)}}
+
+/* Fargeblink */
+.fb-grid{display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:14px;width:min(520px,90%)}
+.fb-cell{aspect-ratio:1/1;border-radius:16px;border:2px solid rgba(255,255,255,.15);box-shadow:inset 0 0 0 2px rgba(0,0,0,.2);transition:.12s filter ease,.12s transform ease;filter:brightness(.55)}
+.fb-cell.lit{filter:brightness(1.1);transform:scale(1.03)}
+.fb-green{background:#19d88a}.fb-red{background:#ff6b6b}.fb-blue{background:#3ba7ff}.fb-yellow{background:#ffd166}
+
+/* Snake */
+.snakeCanvas{background:#050b20;border:2px solid rgba(255,255,255,.22);border-radius:10px;box-shadow:0 0 0 3px rgba(0,0,0,.35), inset 0 0 0 2px rgba(255,255,255,.08)}
+.gridCanvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+
+/* Perfect timing */
+.ptCanvas{background:linear-gradient(#0c1030,#0a0e26)}
+
+/* Timing-hopp */
+#thCanvas{background:#0b0f2a;border-radius:10px}
+.badge{background:#1e274e;border:1px solid rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;font-size:12px;color:#9ee7b0}
+.toast{position:fixed;right:16px;bottom:16px;background:#0d1b2a;border:1px solid rgba(255,255,255,.2);padding:10px 14px;border-radius:12px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.toast.ok{border-color:#2ee68b;color:#b9ffd3}.toast.bad{border-color:#ff6b6b;color:#ffd3d3}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+  <h1>Arcade 🎮 – 5 spill</h1>
+  <p class="top">Alt fungerer offline. PIN for å nullstille: 1234</p>
+
+  <div id="screen-menu" class="grid">
+    <div class="menu">
+      <div class="tile" data-open="fblink"><h3>🌈 Fargeblink</h3><p>4 ruter – trykk den som lyser. Én feil = ute.</p></div>
+      <div class="tile" data-open="aim"><h3>🎯 Reaksjonsjakt</h3><p>10 runder. Klikk målet raskt.</p></div>
+      <div class="tile" data-open="snake"><h3>🐍 Snake (20×20)</h3><p>Mørkt brett + grid. Vegger Av/På.</p></div>
+      <div class="tile" data-open="pt"><h3>⏱️ Perfect Timing</h3><p>Trykk når ringen er i grønn sone.</p></div>
+      <div class="tile" data-open="th"><h3>🦘 Timing‑hopp</h3><p>Standard/Proff. Dobbelthopp. Pustepauser.</p></div>
+    </div>
+  </div>
+
+  <!-- FARGEBLINK -->
+  <div id="screen-fblink" class="grid hidden">
+    <div class="board">
+      <div class="fb-grid" id="fbGrid">
+        <div class="fb-cell fb-green" data-id="0"></div>
+        <div class="fb-cell fb-red" data-id="1"></div>
+        <div class="fb-cell fb-blue" data-id="2"></div>
+        <div class="fb-cell fb-yellow" data-id="3"></div>
+      </div>
+      <div class="overlay" id="fbOv"><div class="panel">Trykk <strong>Start</strong></div></div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="fbStart">Start</button>
+      <button id="fbReset">Nullstill</button>
+      <button id="fbBestReset">Nullstill rekord</button>
+      <button id="backF">Til meny</button>
+    </div>
+    <div class="hint">Blink‑tid og progresjon vises under.</div>
+    <div class="stats">
+      <div class="stat"><div class="label">Riktig</div><div class="value" id="fbScore">0</div></div>
+      <div class="stat"><div class="label">Beste</div><div class="value" id="fbBest">0</div></div>
+      <div class="stat"><div class="label">Blink‑tid</div><div class="value" id="fbDur">–</div></div>
+      <div class="stat"><div class="label">Runde</div><div class="value" id="fbRuns">0</div></div>
+      <div class="stat"><div class="label">PIN</div><div class="value">1234</div></div>
+    </div>
+  </div>
+
+  <!-- REAKSJONSJAKT -->
+  <div id="screen-aim" class="grid hidden">
+    <div class="board" id="aimBoard"></div>
+    <div class="controls">
+      <button class="primary" id="aimStart">Start 10 runder</button>
+      <button id="aimReset">Nullstill</button>
+      <button id="aimBestReset">Nullstill rekord</button>
+      <button id="aimCSV" disabled>Last ned CSV</button>
+      <button id="backA">Til meny</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="label">Runde</div><div class="value" id="aimRound">0 / 10</div></div>
+      <div class="stat"><div class="label">Beste</div><div class="value" id="aimBest">–</div></div>
+      <div class="stat"><div class="label">Snitt</div><div class="value" id="aimAvg">–</div></div>
+      <div class="stat"><div class="label">Bom</div><div class="value" id="aimMiss">0</div></div>
+      <div class="stat"><div class="label">Beste (lagret)</div><div class="value" id="aimBestSaved">–</div></div>
+    </div>
+  </div>
+
+  <!-- SNAKE -->
+  <div id="screen-snake" class="grid hidden">
+    <div class="board" style="display:flex;align-items:center;justify-content:center;position:relative">
+      <canvas id="snCanvas" class="snakeCanvas" width="420" height="420"></canvas>
+      <canvas id="snGrid" class="gridCanvas" width="420" height="420"></canvas>
+    </div>
+    <div class="controls">
+      <button class="primary" id="snStart">Start</button>
+      <button id="snReset">Nullstill</button>
+      <button id="snBestReset">Nullstill rekord</button>
+      <button id="snWalls">Vegger: AV</button>
+      <button id="backS">Til meny</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="label">Poeng</div><div class="value" id="snScore">0</div></div>
+      <div class="stat"><div class="label">Beste</div><div class="value" id="snBest">0</div></div>
+      <div class="stat"><div class="label">Lengde</div><div class="value" id="snLen">0</div></div>
+      <div class="stat"><div class="label">Hastighet</div><div class="value" id="snSpd">1.0×</div></div>
+      <div class="stat"><div class="label">Runde</div><div class="value" id="snRuns">0</div></div>
+    </div>
+  </div>
+
+  <!-- PERFECT TIMING -->
+  <div id="screen-pt" class="grid hidden">
+    <div class="board" style="display:flex;align-items:center;justify-content:center">
+      <canvas id="ptCanvas" class="ptCanvas" width="900" height="420"></canvas>
+      <div class="overlay" id="ptOv"><div class="panel">Trykk <strong>Start</strong></div></div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="ptStart">Start</button>
+      <button id="ptReset">Nullstill</button>
+      <button id="ptBestReset">Nullstill rekord</button>
+      <button id="backP">Til meny</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="label">Poeng</div><div class="value" id="ptScore">0</div></div>
+      <div class="stat"><div class="label">Beste</div><div class="value" id="ptBest">0</div></div>
+      <div class="stat"><div class="label">Sone</div><div class="value" id="ptZone">–</div></div>
+      <div class="stat"><div class="label">Runde</div><div class="value" id="ptRuns">0</div></div>
+      <div class="stat"><div class="label">Sti</div><div class="value" id="ptPath">–</div></div>
+    </div>
+  </div>
+
+  <!-- TIMING-HOPP -->
+  <div id="screen-th" class="grid hidden">
+    <div class="board">
+      <canvas id="thCanvas" width="900" height="420"></canvas>
+      <div class="overlay" id="thOv">
+        <div class="panel" id="thPanel"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="thStart">Start</button>
+      <button id="thPause">Pause</button>
+      <button id="thModeSwitch">Bytt modus</button>
+      <button id="thReset">Nullstill</button>
+      <button id="thBestReset">Nullstill rekord</button>
+      <button id="backT">Til meny</button>
+    </div>
+    <div class="hint">Modus: <span class="badge" id="thModeBadge">–</span>. Dobbelthopp: mellomrom/↑/touch.</div>
+    <div class="stats">
+      <div class="stat"><div class="label">Poeng</div><div class="value" id="thScore">0</div></div>
+      <div class="stat"><div class="label">Beste</div><div class="value" id="thBest">0</div></div>
+      <div class="stat"><div class="label">Nivå</div><div class="value" id="thLevel">1</div></div>
+      <div class="stat"><div class="label">Runde</div><div class="value" id="thRuns">0</div></div>
+      <div class="stat"><div class="label">Mult</div><div class="value" id="thMult">1×</div></div>
+      <div class="stat"><div class="label">Modus</div><div class="value" id="thModeLbl">–</div></div>
+    </div>
+  </div>
+
+</div></div>
+<div class="toast" id="toast">Melding</div>
+
+<script>
+(() => {
+  const PIN='1234'; const qs=(s,r=document)=>r.querySelector(s); const qsa=(s,r=document)=>Array.from(r.querySelectorAll(s));
+  const toast=qs('#toast'); function notify(msg,ok=true){ toast.textContent=msg; toast.className='toast '+(ok?'ok':'bad'); toast.style.display='block'; clearTimeout(notify._t); notify._t=setTimeout(()=>toast.style.display='none',1600); }
+  const show=id=>{ qsa('[id^="screen-"]').forEach(el=>el.classList.add('hidden')); qs('#screen-'+id).classList.remove('hidden'); };
+  qsa('.tile').forEach(t=>t.addEventListener('click',()=>show(t.dataset.open)));
+  qs('#backF').addEventListener('click',()=>show('menu')); qs('#backA').addEventListener('click',()=>show('menu')); qs('#backS').addEventListener('click',()=>show('menu')); qs('#backP').addEventListener('click',()=>show('menu')); qs('#backT').addEventListener('click',()=>show('menu'));
+
+  // ===== FARGEBLINK =====
+  (function(){
+    const grid=qs('#fbGrid'), ov=qs('#fbOv'), startBtn=qs('#fbStart'), resetBtn=qs('#fbReset'), bestReset=qs('#fbBestReset');
+    const scoreEl=qs('#fbScore'), bestEl=qs('#fbBest'), durEl=qs('#fbDur'), runsEl=qs('#fbRuns');
+    let BEST=Number(localStorage.getItem('fb_best')||0), RUNS=Number(localStorage.getItem('fb_runs')||0);
+    bestEl.textContent=String(BEST); runsEl.textContent=String(RUNS);
+    let playing=false, score=0, lit=-1, allow=false, tmo=null, blinkDur=0.9;
+    async function countdown(){ ov.style.display='flex'; const p=ov.firstElementChild; for(const n of ['3','2','1','GÅ!']){ p.innerHTML='<div class="count">'+n+'</div>'; await new Promise(r=>setTimeout(r, 900)); } ov.style.display='none'; }
+    function light(){ const cells=qsa('.fb-cell',grid); cells.forEach(c=>c.classList.remove('lit')); lit=Math.floor(Math.random()*4);
+      const hard = (score<20?0.008:score<50?0.011:score<80?0.014:0.017); blinkDur=Math.max(0.20,0.95-score*hard); if(score>0&&score%10===0) blinkDur+=0.20;
+      durEl.textContent=Math.round(blinkDur*1000)+' ms';
+      const wait=0.55+Math.random()*0.45;
+      tmo=setTimeout(()=>{ cells[lit].classList.add('lit'); allow=true; setTimeout(()=>{ cells[lit].classList.remove('lit'); allow=false; light(); }, blinkDur*1000); }, wait*1000);
+    }
+    async function start(){ if(playing) return; playing=true; score=0; scoreEl.textContent='0'; await countdown(); light(); }
+    function end(msg){ playing=false; clearTimeout(tmo); allow=false; RUNS++; localStorage.setItem('fb_runs',String(RUNS)); runsEl.textContent=String(RUNS);
+      if(score>BEST){ BEST=score; localStorage.setItem('fb_best',String(BEST)); bestEl.textContent=String(BEST); }
+      ov.style.display='flex'; ov.firstElementChild.innerHTML=msg+' – poeng: <b>'+score+'</b><div class="rowc"><button class="primary" id="fbTry">Start på nytt</button></div>'; qs('#fbTry').addEventListener('click',start); }
+    grid.addEventListener('click',(e)=>{ const c=e.target.closest('.fb-cell'); if(!c||!playing) return; const idx=Number(c.dataset.id); if(!allow) return end('For tidlig / for sent'); if(idx===lit){ score++; scoreEl.textContent=String(score); allow=false; } else end('Feil rute'); });
+    startBtn.addEventListener('click',start); resetBtn.addEventListener('click',()=>{ playing=false; clearTimeout(tmo); ov.style.display='flex'; ov.firstElementChild.innerHTML='Trykk <b>Start</b>'; });
+    bestReset.addEventListener('click',()=>{ const pin=prompt('Lærer-PIN?'); if(pin===PIN){ localStorage.removeItem('fb_best'); bestEl.textContent='0'; notify('Rekord slettet! ✅',true);} else if(pin!==null){ notify('Feil PIN',false);} });
+  })();
+
+  // ===== REAKSJONSJAKT =====
+  (function(){
+    const board=qs('#aimBoard'); const startBtn=qs('#aimStart'), resetBtn=qs('#aimReset'), bestReset=qs('#aimBestReset'), csvBtn=qs('#aimCSV');
+    const roundEl=qs('#aimRound'), bestEl=qs('#aimBest'), avgEl=qs('#aimAvg'), missEl=qs('#aimMiss'), bestSavedEl=qs('#aimBestSaved');
+    let BEST_SAVED=Number(localStorage.getItem('aim_best')||0); bestSavedEl.textContent=BEST_SAVED?Math.round(BEST_SAVED)+' ms':'–';
+    let playing=false, data=[], round=0, sum=0, best=null, startTs=0, timeout=null, misses=0;
+    function next(){ if(round>=10){ end(); return;} round++; roundEl.textContent=round+' / 10'; const delay=800+Math.random()*1600; timeout=setTimeout(()=>{
+        const t=document.createElement('div'); t.style.position='absolute'; t.style.width='56px'; t.style.height='56px'; t.style.borderRadius='50%'; t.style.background='#ffd166'; t.style.left=Math.round(20+Math.random()*(board.clientWidth-76))+'px'; t.style.top=Math.round(20+Math.random()*(board.clientHeight-76))+'px';
+        board.innerHTML=''; board.appendChild(t); startTs=performance.now(); t.addEventListener('click',()=>{ const rt=performance.now()-startTs; data.push(rt); if(best===null||rt<best){ best=rt; bestEl.textContent=Math.round(best)+' ms'; } sum+=rt; avgEl.textContent=Math.round(sum/data.length)+' ms'; board.innerHTML=''; next(); },{once:true});
+    }, delay); }
+    function start(){ playing=true; data=[]; round=0; sum=0; best=null; misses=0; missEl.textContent='0'; bestEl.textContent='–'; avgEl.textContent='–'; board.innerHTML=''; csvBtn.disabled=true; next(); }
+    function end(){ playing=false; board.innerHTML='<div class="panel">Ferdig!</div>'; csvBtn.disabled=false; if(best&&(BEST_SAVED===0||best<BEST_SAVED)){ BEST_SAVED=best; localStorage.setItem('aim_best',String(BEST_SAVED)); bestSavedEl.textContent=Math.round(BEST_SAVED)+' ms'; } }
+    function reset(){ playing=false; clearTimeout(timeout); roundEl.textContent='0 / 10'; bestEl.textContent='–'; avgEl.textContent='–'; missEl.textContent='0'; board.innerHTML=''; csvBtn.disabled=true; }
+    board.addEventListener('click',(e)=>{ if(e.target===board&&playing&&startTs){ misses++; missEl.textContent=String(misses);} });
+    startBtn.addEventListener('click',start); resetBtn.addEventListener('click',reset); csvBtn.addEventListener('click',()=>{ const rows=['runde,ms',...data.map((v,i)=>`${i+1},${Math.round(v)}`)].join('\n'); const url=URL.createObjectURL(new Blob([rows],{type:'text/csv'})); const a=document.createElement('a'); a.href=url; a.download='reaksjonsjakt.csv'; a.click(); URL.revokeObjectURL(url); });
+    bestReset.addEventListener('click',()=>{ const pin=prompt('Lærer-PIN?'); if(pin===PIN){ localStorage.removeItem('aim_best'); bestSavedEl.textContent='–'; notify('Rekord slettet! ✅',true);} else if(pin!==null){ notify('Feil PIN',false);} });
+  })();
+
+  // ===== SNAKE =====
+  (function(){
+    const cv=qs('#snCanvas'), ctx=cv.getContext('2d'); const gcv=qs('#snGrid'), gtx=gcv.getContext('2d');
+    const CELL=21, COLS=20, ROWS=20;
+    const startBtn=qs('#snStart'), resetBtn=qs('#snReset'), bestReset=qs('#snBestReset'), wallsBtn=qs('#snWalls');
+    const scoreEl=qs('#snScore'), bestEl=qs('#snBest'), lenEl=qs('#snLen'), spdEl=qs('#snSpd'), runsEl=qs('#snRuns');
+    let BEST=Number(localStorage.getItem('sn_best')||0), RUNS=Number(localStorage.getItem('sn_runs')||0); bestEl.textContent=String(BEST); runsEl.textContent=String(RUNS);
+    let dir={x:1,y:0}, ndir={x:1,y:0}, snake=[], food=null, tick=0, speed=8, playing=false, score=0, walls=false;
+    function grid(){ gtx.clearRect(0,0,gcv.width,gcv.height); gtx.strokeStyle='rgba(255,255,255,.15)'; gtx.lineWidth=1; for(let x=0;x<=COLS;x++){ gtx.beginPath(); gtx.moveTo(x*CELL,0); gtx.lineTo(x*CELL,ROWS*CELL); gtx.stroke(); } for(let y=0;y<=ROWS;y++){ gtx.beginPath(); gtx.moveTo(0,y*CELL); gtx.lineTo(COLS*CELL,y*CELL); gtx.stroke(); } } grid();
+    function placeFood(){ while(true){ const x=Math.floor(Math.random()*COLS), y=Math.floor(Math.random()*ROWS); if(!snake.some(s=>s.x===x&&s.y===y)){ food={x,y}; return; } } }
+    function start(){ dir={x:1,y:0}; ndir={x:1,y:0}; snake=[{x:5,y:10},{x:4,y:10},{x:3,y:10}]; score=0; speed=8; scoreEl.textContent='0'; lenEl.textContent=String(snake.length); spdEl.textContent='1.0×'; playing=true; placeFood(); }
+    function end(){ playing=false; RUNS++; localStorage.setItem('sn_runs',String(RUNS)); runsEl.textContent=String(RUNS); if(score>BEST){ BEST=score; localStorage.setItem('sn_best',String(BEST)); bestEl.textContent=String(BEST);} }
+    function loop(ts){ requestAnimationFrame(loop); if(!playing){ ctx.fillStyle='#050b20'; ctx.fillRect(0,0,cv.width,cv.height); ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=2; ctx.strokeRect(1,1,cv.width-2,cv.height-2); return; } if(ts-tick<1000/speed) return; tick=ts; dir=ndir; let head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+      if(walls){ if(head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS){ end(); return;} } else { if(head.x<0) head.x=COLS-1; if(head.x>=COLS) head.x=0; if(head.y<0) head.y=ROWS-1; if(head.y>=ROWS) head.y=0; }
+      if(snake.some((s,i)=>i>0&&s.x===head.x&&s.y===head.y)){ end(); return; } snake.unshift(head);
+      if(head.x===food.x&&head.y===food.y){ score++; scoreEl.textContent=String(score); lenEl.textContent=String(snake.length); if(score%5===0){ speed=Math.min(18,speed+1); spdEl.textContent=(speed/8).toFixed(1)+'×'; } placeFood(); } else snake.pop();
+      ctx.fillStyle='#050b20'; ctx.fillRect(0,0,cv.width,cv.height); ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=2; ctx.strokeRect(1,1,cv.width-2,cv.height-2);
+      ctx.fillStyle='#ff6b6b'; ctx.fillRect(food.x*CELL+3, food.y*CELL+3, CELL-6, CELL-6);
+      ctx.fillStyle='#66e3ff'; snake.forEach(s=>ctx.fillRect(s.x*CELL+2, s.y*CELL+2, CELL-4, CELL-4));
+    } requestAnimationFrame(loop);
+    window.addEventListener('keydown',(e)=>{ const k=e.key.toLowerCase(); const map={arrowup:{x:0,y:-1},w:{x:0,y:-1},arrowdown:{x:0,y:1},s:{x:0,y:1},arrowleft:{x:-1,y:0},a:{x:-1,y:0},arrowright:{x:1,y:0},d:{x:1,y:0}}; if(map[k]){ e.preventDefault(); const nd=map[k]; if(nd.x===-dir.x&&nd.y===-dir.y) return; ndir=nd; } },{passive:false});
+    startBtn.addEventListener('click',start); resetBtn.addEventListener('click',()=>{ playing=false; scoreEl.textContent='0'; ctx.fillStyle='#050b20'; ctx.fillRect(0,0,cv.width,cv.height); });
+    bestReset.addEventListener('click',()=>{ const pin=prompt('Lærer-PIN?'); if(pin===PIN){ localStorage.removeItem('sn_best'); bestEl.textContent='0'; notify('Rekord slettet! ✅',true);} else if(pin!==null){ notify('Feil PIN',false);} });
+    wallsBtn.addEventListener('click',()=>{ walls=!walls; wallsBtn.textContent='Vegger: '+(walls?'PÅ':'AV'); notify('Vegger '+(walls?'PÅ':'AV')); });
+  })();
+
+  // ===== PERFECT TIMING =====
+  (function(){
+    const cv=qs('#ptCanvas'), ctx=cv.getContext('2d'); const ov=qs('#ptOv'); const startBtn=qs('#ptStart'), resetBtn=qs('#ptReset'), bestReset=qs('#ptBestReset');
+    const scoreEl=qs('#ptScore'), bestEl=qs('#ptBest'), zoneEl=qs('#ptZone'), runsEl=qs('#ptRuns'), pathLbl=qs('#ptPath');
+    let BEST=Number(localStorage.getItem('pt_best')||0), RUNS=Number(localStorage.getItem('pt_runs')||0); bestEl.textContent=String(BEST); runsEl.textContent=String(RUNS);
+    let score=0, playing=false, t=0, dir=1, x=0.1, speed=0.7, zone=0.18, path='sin';
+
+    function update(dt){
+      if(!playing) return;
+      t+=dt;
+      const step=score<30?0.0009:score<60?0.0012:0.0015;
+      speed=0.7+score*step;
+      if(score>0&&score%12===0) zone=Math.min(0.22,zone+0.02);
+      zone=Math.max(0.06,0.18-score*0.0016);
+      const mode=(score<25?'sin':score<60?'saw':'tri'); path=mode; pathLbl.textContent=mode.toUpperCase();
+      if(mode==='sin'){ x=(x+dt*speed)%1; }
+      else if(mode==='saw'){ x=(x+dt*speed)%1; }
+      else { x+=dir*dt*speed; if(x>1){x=1;dir=-1;} if(x<0){x=0;dir=1;} }
+      zoneEl.textContent=Math.round(zone*100)+'%';
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,cv.width,cv.height);
+      const W=cv.width,H=cv.height,cx=60,cy=H/2,L=W-120;
+      ctx.strokeStyle='#3ba7ff'; ctx.lineWidth=8; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+L,cy); ctx.stroke();
+      const zx=cx+(L*(0.5-zone/2)), zw=L*zone;
+      ctx.strokeStyle='#72ff9c'; ctx.lineWidth=10;
+      ctx.beginPath(); ctx.moveTo(zx,cy); ctx.lineTo(zx+zw,cy); ctx.stroke();
+      let px=cx+L*x; if(path==='saw'){ px=cx+L*(1-x); }
+      ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.arc(px,cy,14,0,Math.PI*2); ctx.fill();
+    }
+
+    function press(){
+      if(!playing) return;
+      const W=cv.width,H=cv.height,cx=60,cy=H/2,L=W-120;
+      const zx=cx+(L*(0.5-zone/2)), zw=L*zone;
+      const px=cx+L*(path==='saw'?(1-x):x);
+      const ok=px>=zx&&px<=zx+zw;
+      if(ok){ score++; scoreEl.textContent=String(score); } else gameOver();
+    }
+
+    function gameOver(){
+      playing=false;
+      RUNS++; localStorage.setItem('pt_runs',String(RUNS)); runsEl.textContent=String(RUNS);
+      if(score>BEST){ BEST=score; localStorage.setItem('pt_best',String(BEST)); bestEl.textContent=String(BEST); }
+      ov.style.display='flex'; ov.firstElementChild.innerHTML='Game over – poeng: <b>'+score+'</b><div class="rowc"><button class="primary" id="ptTry">Start på nytt</button></div>';
+      qs('#ptTry').addEventListener('click',start);
+    }
+
+    function start(){ playing=true; t=0;x=0.1;dir=1;score=0;scoreEl.textContent='0';zone=0.18;ov.style.display='none'; }
+    function reset(){ playing=false; score=0; scoreEl.textContent='0'; ov.style.display='flex'; ov.firstElementChild.textContent='Trykk Start'; }
+
+    function loop(ts){ update((ts-(loop._last||ts))/1000); loop._last=ts; draw(); requestAnimationFrame(loop);} requestAnimationFrame(loop);
+    startBtn.addEventListener('click',start); resetBtn.addEventListener('click',reset);
+    bestReset.addEventListener('click',()=>{ const pin=prompt('Lærer-PIN?'); if(pin===PIN){ localStorage.removeItem('pt_best'); bestEl.textContent='0'; notify('Rekord slettet! ✅',true);} else if(pin!==null){ notify('Feil PIN',false);} });
+    window.addEventListener('keydown',(e)=>{ if(e.key===' '){ e.preventDefault(); press(); } },{passive:false}); cv.addEventListener('pointerdown',press);
+  })();
+
+  // ===== TIMING-HOPP =====
+  (function(){
+    const cv=qs('#thCanvas'), ctx=cv.getContext('2d'); const W=cv.width,H=cv.height, G=H-60;
+    const ov=qs('#thOv'), panel=qs('#thPanel'); const startBtn=qs('#thStart'), pauseBtn=qs('#thPause'), modeSwitch=qs('#thModeSwitch'), resetBtn=qs('#thReset'), bestReset=qs('#thBestReset');
+    const modeBadge=qs('#thModeBadge');
+    const scoreEl=qs('#thScore'), bestEl=qs('#thBest'), levelEl=qs('#thLevel'), runsEl=qs('#thRuns'), multEl=qs('#thMult'), modeLbl=qs('#thModeLbl');
+    let RUNS=Number(localStorage.getItem('th_runs')||0); runsEl.textContent=String(RUNS);
+
+    function bestKey(){ return mode==='pro' ? 'th_best_pro' : 'th_best_std'; }
+    function readBest(m){ const k = m==='pro' ? 'th_best_pro' : 'th_best_std'; return Number(localStorage.getItem(k)||0); }
+    function writeBest(val){ localStorage.setItem(bestKey(), String(val)); }
+    function showBest(){ const b = readBest(mode||'std'); bestEl.textContent = String(b); }
+
+    let mode=null, playing=false, paused=false, tprev=0;
+    let score=0, level=1, mult=1;
+    let player, obs=[], spawn=0, canDouble=true;
+
+    function renderModeChooser(){
+      panel.innerHTML = 'Velg modus<br/>' +
+        '<div class="rowc">' +
+        '<button id="thStd">🎯 Standard</button>' +
+        '<button id="thPro">🔥 Proff</button>' +
+        '</div>';
+      ov.style.display='flex';
+      const btnS = qs('#thStd'), btnP = qs('#thPro');
+      btnS.addEventListener('click', ()=>setMode('std'));
+      btnP.addEventListener('click', ()=>setMode('pro'));
+    }
+
+    function setMode(m){
+      mode=m;
+      modeLbl.textContent=(m==='std'?'Standard':'Proff');
+      modeBadge.textContent=(m==='std'?'Standard':'Proff');
+      ov.style.display='none';
+      init();
+      showBest();
+    }
+
+    function init(){
+      playing=false; paused=false; score=0; level=1; mult=1; updateHud();
+      player={x:90,y:G-26,w:26,h:26,vy:0,onGround:true}; obs=[]; spawn=0; canDouble=true; draw();
+    }
+
+    function start(){ if(!mode){ renderModeChooser(); return;} if(playing) return; playing=true; paused=false; tprev=performance.now(); }
+    function pause(){ if(!playing)return; paused=!paused; notify(paused?'Pause':'Fortsetter'); }
+    function jump(){ if(!playing||paused) return; if(player.onGround){ player.vy=-460; player.onGround=false; canDouble=true; } else if(canDouble){ player.vy=-440; canDouble=false; } }
+    function over(){ playing=false; RUNS++; localStorage.setItem('th_runs',String(RUNS)); runsEl.textContent=String(RUNS); const curBest=readBest(mode); if(score>curBest){ writeBest(score); bestEl.textContent=String(score);} renderModeChooser(); }
+    function updateHud(){ scoreEl.textContent=String(score); levelEl.textContent=String(level); multEl.textContent=mult.toFixed(0)+'×'; }
+
+    function diff(){ if(mode==='pro'){ const base=225, spd=base*(1+(level-1)*0.10); const gap=Math.max(300-(level-1)*12,200); return {spd,gap}; } else { const base=185, spd=base*(1+(level-1)*0.085); const gap=Math.max(330-(level-1)*10,230); return {spd,gap}; } }
+
+    function spawnObs(){
+      const d = diff(); const last = obs[obs.length-1]; const idx = (spawnObs._i = (spawnObs._i||0) + 1);
+      const easeStep = (mode==='pro' && level>=7) ? 8 : 6;
+      const mustEasy = (idx % easeStep === 0);
+      let types=['pillar','bar','block']; let weights=(mode==='pro')?[0.35,0.35,0.30]:[0.30,0.40,0.30];
+      function pick(arr,w){ let r=Math.random()*w.reduce((a,b)=>a+b,0),s=0; for(let i=0;i<arr.length;i++){ s+=w[i]; if(r<s) return arr[i]; } return arr[arr.length-1]; }
+      let t = mustEasy ? 'bar' : pick(types,weights);
+      let w,h;
+      if(t==='pillar'){ w=20+Math.random()*18; h=70+Math.random()*80; }
+      else if(t==='bar'){ w=36+Math.random()*46; h=24+Math.random()*18; }
+      else { w=26+Math.random()*28; h=40+Math.random()*48; }
+      if(mode==='pro'){ w*=1.05; h*=1.08; }
+      let needDouble=false; const lastDouble=last&&last.needDouble; const dblChance=(mode==='pro'?0.22:0.14)+Math.min(0.18,level*0.01);
+      if(!mustEasy && !lastDouble && Math.random()<dblChance){ needDouble=true; h += (mode==='pro'?26:22); }
+      let x=W+10; if(last){ x=Math.max(x, last.x+last.w + d.gap); }
+      const y=G-h;
+      obs.push({x,y,w,h,color:'#ff6b6b',needDouble});
+      if(!mustEasy && Math.random()<0.20){
+        const miniW=18+Math.random()*12, miniH=24+Math.random()*16, miniY=G-miniH; const miniGap=Math.max(120, d.gap*0.45);
+        obs.push({x:x+w+miniGap, y:miniY, w:miniW, h:miniH, color:'#ffd166', needDouble:false});
+      }
+    }
+
+    function step(dt){
+      if(!playing||paused) return;
+      const d=diff();
+      spawn -= dt*1000; if(spawn<=0){ spawnObs(); const jitter=(Math.random()*0.8+0.8); spawn=d.gap*jitter; }
+      for(const o of obs){ o.x -= d.spd*dt; }
+      obs = obs.filter(o=>{ if(o.x+o.w<0){ score += Math.ceil(mult); updateHud(); return false;} return true; });
+      const newLevel = Math.floor(score/25)+1; if(newLevel!==level){ level=newLevel; mult=1+(level-1)*1; updateHud(); }
+      player.vy += 900*dt; player.y += player.vy*dt; if(player.y>=G-player.h){ player.y=G-player.h; player.vy=0; player.onGround=true; }
+      for(const o of obs){ if(player.x<o.x+o.w && player.x+player.w>o.x && player.y<o.y+o.h && player.y+player.h>o.y){ over(); return; } }
+    }
+
+    function draw(){
+      ctx.fillStyle='#0b0f2a'; ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='rgba(255,255,255,.25)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(30,G+0.5); ctx.lineTo(W-30,G+0.5); ctx.stroke();
+      for(const o of obs){ ctx.fillStyle=o.color; ctx.fillRect(o.x,o.y,o.w,o.h); }
+      ctx.fillStyle='#72ff9c'; ctx.fillRect(player.x,player.y,player.w,player.h);
+    }
+
+    function loop(ts){ const dt=Math.min(0.033,(ts-(loop._last||ts))/1000); loop._last=ts; step(dt); draw(); requestAnimationFrame(loop); } requestAnimationFrame(loop);
+
+    startBtn.addEventListener('click',start); pauseBtn.addEventListener('click',pause);
+    modeSwitch.addEventListener('click',()=>{ renderModeChooser(); });
+    resetBtn.addEventListener('click',()=>{ init(); renderModeChooser(); });
+    bestReset.addEventListener('click',()=>{ const pin=prompt('Lærer-PIN?'); if(pin===PIN){ localStorage.removeItem(bestKey()); bestEl.textContent='0'; notify('Rekord slettet! ✅',true);} else if(pin!==null){ notify('Feil PIN',false);} });
+    window.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='ArrowUp'){ e.preventDefault(); jump(); } },{passive:false});
+    cv.addEventListener('pointerdown',jump);
+
+    renderModeChooser();
+    init();
+  })();
+
+})();</script>
+</body>
+</html>
